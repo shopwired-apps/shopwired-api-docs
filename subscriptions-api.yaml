@@ -2343,6 +2343,13 @@ components:
       type: object
       additionalProperties: false
       properties:
+        interval:
+          "$ref": "#/components/schemas/Interval"
+        intervalCount:
+          type: integer
+          minimum: 1
+          maximum: 9999
+          description: Current contract frequency; changing it preserves the original plan snapshot.
         status:
           type: string
           description: >-
