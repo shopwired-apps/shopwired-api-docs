@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: Products
   description: API endpoints for managing products through ShopWired.
-  version: "1.0.2"
+  version: "1.0.3"
 
 servers:
   - url: https://api.ecommerceapi.uk/v1
@@ -72,7 +72,12 @@ paths:
 
     post:
       summary: Create a new product
-      description: "Creates a new product."
+      description: >-
+        Creates a new product. Supply categories as an array of existing category
+        IDs to assign the product to those categories. To create a pre-order
+        product, enable the Pre-Order Products app and supply preOrder: true with
+        a future shippingDate. releaseDate is optional. Pre-order settings apply
+        to the product and all its variations.
       operationId: createProduct
       security:
         - BasicAuth: []
@@ -93,6 +98,8 @@ paths:
           description: "Invalid request data."
         "401":
           description: "Unauthorized. Invalid or missing API key."
+        "422":
+          description: "Invalid field value, including an invalid pre-order field type or date format."
         "500":
           description: "Server error."
 
@@ -146,7 +153,6 @@ paths:
             type: string
         - name: embed
           in: query
-          description: "Comma-separated list of resources to embed (e.g. 'images', 'brand', etc.). The outOfStockStatus and outOfStockQuantityLimit fields are only returned when the request includes embed=out_of_stock_settings. Selecting these fields with the fields parameter alone does not include them. Example request: GET /v1/products/search?embed=out_of_stock_settings."
           description: "Comma-separated list of resources to embed (e.g. 'images', 'brand', etc.). The outOfStockStatus and outOfStockQuantityLimit fields are only returned when the request includes embed=out_of_stock_settings. Selecting these fields with the fields parameter alone does not include them. Example request: GET /v1/products/search?keywords=shirt&embed=out_of_stock_settings."
           required: false
           schema:
@@ -246,7 +252,16 @@ paths:
 
     put:
       summary: Update a product
-      description: "Updates an existing product by ID."
+      description: >-
+        Updates an existing product by ID. Supplying categories replaces all
+        existing category assignments; omit categories to preserve them, or send
+        an empty array to remove them all. To add a category without removing
+        existing assignments, send the complete list of category IDs to retain.
+        Pre-order settings require the Pre-Order Products app and apply to all
+        variations. Set preOrder to true and supply a future shippingDate to
+        enable pre-orders, or set preOrder to false to disable them. Omitted
+        pre-order fields retain their existing values. Retrieve the product with
+        embed=categories to confirm category assignments.
       operationId: updateProduct
       security:
         - BasicAuth: []
@@ -276,6 +291,8 @@ paths:
           description: "Unauthorized. Invalid or missing API key."
         "404":
           description: "Product not found."
+        "422":
+          description: "Invalid field value, including an invalid pre-order field type or date format."
         "500":
           description: "Server error."
 
@@ -492,12 +509,31 @@ components:
           description: "An array of eBay shipping rate IDs."
         categories:
           type: array
-          description: "The category IDs the product belongs to."
+          readOnly: true
+          description: >-
+            The category objects assigned to the product, including each
+            category's id and title. Only returned when embed=categories is
+            requested and categories has not been excluded by the fields
+            parameter. Category assignment requests use an array of category
+            IDs instead of these response objects.
           items:
-            type: integer
+            type: object
+            additionalProperties: true
+            properties:
+              id:
+                type: integer
+                description: "The category ID."
+              title:
+                type: string
+                description: "The category name."
         variations:
           type: array
-          description: "An array of product variations."
+          description: >-
+            An array of product variations, returned when embed=variations is
+            requested. Pre-order settings belong to the parent product and
+            apply to every variation. Variation objects do not contain their
+            own preOrder, releaseDate or shippingDate fields; read these fields
+            from the parent product.
           items:
             type: object
             properties:
@@ -676,11 +712,34 @@ components:
           description: "The product's back order setting. Returns 1 if the product is purchasable when out of stock, or 2 if it is not purchasable when out of stock. When the product uses the account default, the API returns the resolved account setting (1 or 2) rather than 0. Only returned when the request includes embed=out_of_stock_settings. Selecting outOfStockStatus with the fields parameter alone does not include it."
         outOfStockQuantityLimit:
           type: integer
-          description: "The product's back order quantity limit. A value of 0 means no limit. A positive integer specifies how far stock can go negative for out of stock purchases. Only returned when the request includes embed=out_of_stock_settings. Selecting outOfStockQuantityLimit with the fields parameter alone does not include it."
           description: "The product's resolved back order quantity limit. If the product has no positive quantity limit configured, the API returns the account quantity limit. A returned value of 0 means no limit. A positive integer specifies how far stock can go negative for out of stock purchases. Only returned when the request includes embed=out_of_stock_settings. Selecting outOfStockQuantityLimit with the fields parameter alone does not include it."
         preOrder:
           type: boolean
-          description: "Whether the product is available for pre-order."
+          readOnly: true
+          description: >-
+            Whether the product is currently a pre-order product. Returned only
+            when the Pre-Order Products app is enabled. True when pre-orders are
+            enabled for this product and its shippingDate is in the future;
+            false when the shipping date is missing or has been reached, or
+            pre-orders are disabled for the product. Applies to every variation.
+            A false value does not indicate stock availability; check stock
+            separately.
+        releaseDate:
+          type: string
+          readOnly: true
+          description: >-
+            The configured release date and time in RFC 1123 format. Returned
+            only when the Pre-Order Products app is enabled, preOrder is true,
+            and a release date is configured. Applies to every variation.
+          example: "Mon, 14 Dec 2026 00:00:00 GMT"
+        shippingDate:
+          type: string
+          readOnly: true
+          description: >-
+            The configured shipping date and time in RFC 1123 format. Returned
+            only when the Pre-Order Products app is enabled, preOrder is true,
+            and a shipping date is configured. Applies to every variation.
+          example: "Mon, 04 Jan 2027 00:00:00 GMT"
         subscription:
           type: boolean
           description: "Whether the product is part of a subscription."
@@ -811,9 +870,16 @@ components:
           description: "IDs of eBay shipping rates."
         categories:
           type: array
-          description: "Category IDs the product belongs to."
+          description: >-
+            Existing category IDs to assign to the new product. Categories must
+            belong to this account and have no subcategories. Invalid IDs and
+            categories with subcategories are skipped; duplicates are ignored.
+            Omit this field or send an empty array to create the product without
+            category assignments. Retrieve the product with embed=categories to
+            confirm its assignments.
           items:
             type: integer
+          example: [123, 456]
         related:
           type: array
           description: "IDs of related products."
@@ -884,6 +950,33 @@ components:
         slug:
           type: string
           description: "Slug for the product."
+
+        preOrder:
+          type: boolean
+          description: >-
+            Enables or disables pre-orders for the product and every variation.
+            Requires the Pre-Order Products app; this field is ignored when the
+            app is disabled. A future shippingDate is also needed for the
+            product to be treated as a pre-order. Omit this field on an update
+            to retain the existing setting.
+          example: true
+        releaseDate:
+          type: string
+          description: >-
+            The product's release date and time in RFC 1123 format. Optional.
+            Applied only when the Pre-Order Products app is enabled and
+            pre-orders are enabled for the product. Omit this field on an update
+            to retain the existing date. Applies to every variation.
+          example: "Mon, 14 Dec 2026 00:00:00 GMT"
+        shippingDate:
+          type: string
+          description: >-
+            The product's shipping date and time in RFC 1123 format. Must be in
+            the future for the product to be treated as a pre-order. Applied
+            only when the Pre-Order Products app is enabled and pre-orders are
+            enabled for the product. Omit this field on an update to retain the
+            existing date. Applies to every variation.
+          example: "Mon, 04 Jan 2027 00:00:00 GMT"
 
     ProductUpdate:
       type: object
@@ -1011,7 +1104,16 @@ components:
           type: array
           items:
             type: integer
-          description: "Updated category IDs for the product."
+          description: >-
+            Replaces all existing category assignments with the supplied IDs.
+            Omit this field to preserve existing assignments, or send an empty
+            array to remove them all. To add a category, include both the
+            existing IDs to retain and the new ID. Categories must belong to
+            this account and have no subcategories. Invalid IDs and categories
+            with subcategories are skipped after existing assignments are
+            removed; duplicates are ignored. Retrieve the product with
+            embed=categories to confirm its assignments.
+          example: [123, 456]
         related:
           type: array
           items:
@@ -1082,3 +1184,29 @@ components:
         slug:
           type: string
           description: "Updated slug for the product."
+        preOrder:
+          type: boolean
+          description: >-
+            Enables or disables pre-orders for the product and every variation.
+            Requires the Pre-Order Products app; this field is ignored when the
+            app is disabled. A future shippingDate is also needed for the
+            product to be treated as a pre-order. Omit this field on an update
+            to retain the existing setting.
+          example: true
+        releaseDate:
+          type: string
+          description: >-
+            The product's release date and time in RFC 1123 format. Optional.
+            Applied only when the Pre-Order Products app is enabled and
+            pre-orders are enabled for the product. Omit this field on an update
+            to retain the existing date. Applies to every variation.
+          example: "Mon, 14 Dec 2026 00:00:00 GMT"
+        shippingDate:
+          type: string
+          description: >-
+            The product's shipping date and time in RFC 1123 format. Must be in
+            the future for the product to be treated as a pre-order. Applied
+            only when the Pre-Order Products app is enabled and pre-orders are
+            enabled for the product. Omit this field on an update to retain the
+            existing date. Applies to every variation.
+          example: "Mon, 04 Jan 2027 00:00:00 GMT"
