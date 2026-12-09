@@ -2,7 +2,7 @@ openapi: 3.1.0
 info:
   title: Orders
   description: API endpoints for managing orders.
-  version: "1.0.8"
+  version: "1.0.9"
 
 servers:
   - url: https://api.ecommerceapi.uk/v1
@@ -657,7 +657,23 @@ components:
                       description: "The value associated with the custom field name."
               preOrder:
                 type: boolean
-                description: "Returns true if the product is a pre-order."
+                readOnly: true
+                description: >-
+                  The stored pre-order status of this order line. Returned only
+                  when the Pre-Order Products app is enabled. Use this field to
+                  distinguish pre-order and non-pre-order lines within the same
+                  order, including lines for product variations. This describes
+                  the order line, not the parent product's current status. A
+                  false value does not indicate current stock availability.
+              shippingDate:
+                type: string
+                readOnly: true
+                description: >-
+                  The shipping date and time stored for this order line, in RFC
+                  1123 format. Returned only when the Pre-Order Products app is
+                  enabled, this line's preOrder is true, and the line has a
+                  shipping date.
+                example: "Mon, 04 Jan 2027 00:00:00 GMT"
               costPrice:
                 type: number
                 description: "Returns the merchant's cost price for this product."
@@ -728,7 +744,13 @@ components:
           description: "Returns the number of reward points earned for the order."
         preOrder:
           type: boolean
-          description: "Returns true if the order is a pre-order."
+          readOnly: true
+          description: >-
+            Whether this order is marked as a pre-order. Returned only when the
+            Pre-Order Products app is enabled. For an order containing a mixture
+            of items, inspect products[].preOrder to identify which individual
+            order lines are pre-orders. This value does not indicate current
+            stock availability.
         referrerId:
           type: integer
           description: "Returns the ID of the referrer, if applicable."
