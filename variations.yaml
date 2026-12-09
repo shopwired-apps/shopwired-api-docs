@@ -1,8 +1,13 @@
 openapi: 3.1.0
 info:
   title: Product Variations
-  description: API endpoints for managing product variations in ShopWired.
-  version: "1.0.1"
+  description: >-
+    API endpoints for managing product variations in ShopWired. Pre-order
+    settings are defined on the parent product and apply to all its variations.
+    Retrieve the parent product to read preOrder, releaseDate and shippingDate;
+    use the product update endpoint to configure them. These fields are not
+    returned in variation objects or independently configurable per variation.
+  version: "1.0.2"
 
 servers:
   - url: https://api.ecommerceapi.uk/v1
@@ -12,7 +17,14 @@ paths:
   /products/{product_id}/variations:
     get:
       summary: List product variations
-      description: "Retrieves a list of product variations for a specified product."
+      description: >-
+        Retrieves a list of product variations for a specified product.
+        Variations share the parent product's pre-order settings. Variation
+        responses do not include preOrder, releaseDate or shippingDate. Read
+        these fields from GET /products/{product_id}. Pre-order fields are
+        available when the Pre-Order Products app is enabled; the parent's date
+        fields are returned when it is currently a pre-order and the dates are
+        configured.
       operationId: listProductVariations
       security:
         - BasicAuth: []
@@ -41,7 +53,13 @@ paths:
 
     post:
       summary: Create a new product variation
-      description: "Creates a new product variation for a specified product."
+      description: >-
+        Creates a new product variation for a specified product. The variation
+        shares the parent product's pre-order settings. To enable or disable
+        pre-orders or configure releaseDate and shippingDate, update the parent
+        product using PUT /products/{product_id}. These settings require the
+        Pre-Order Products app and cannot be configured separately for a
+        variation.
       operationId: createProductVariation
       security:
         - BasicAuth: []
@@ -69,7 +87,13 @@ paths:
   /products/{product_id}/variations/{id}:
     get:
       summary: Get a specific product variation
-      description: "Retrieves a specific product variation by ID."
+      description: >-
+        Retrieves a specific product variation by ID. The variation shares the
+        parent product's pre-order settings. This response does not include
+        preOrder, releaseDate or shippingDate; read them from
+        GET /products/{product_id}. Pre-order fields are available when the
+        Pre-Order Products app is enabled; the parent's date fields are returned
+        when it is currently a pre-order and the dates are configured.
       operationId: getProductVariationById
       security:
         - BasicAuth: []
@@ -102,7 +126,12 @@ paths:
 
     put:
       summary: Update a product variation
-      description: "Updates an existing product variation."
+      description: >-
+        Updates an existing product variation. Pre-order settings are shared
+        with the parent product and cannot be configured separately for a
+        variation. Use PUT /products/{product_id} to change preOrder, releaseDate
+        or shippingDate. These settings require the Pre-Order Products app and
+        apply to every variation of the product.
       operationId: updateProductVariation
       security:
         - BasicAuth: []
@@ -165,6 +194,14 @@ components:
   schemas:
     ProductVariation:
       type: object
+      description: >-
+        A variation of a parent product. The variation has no separate preOrder,
+        releaseDate or shippingDate fields; retrieve the parent product to read
+        its pre-order settings. The parent's preOrder value reflects its current
+        pre-order status and becomes false when its shipping date is reached.
+        A false preOrder value does not confirm stock availability; check this
+        variation's stock separately. On an order, use the order line's preOrder
+        and shippingDate fields to read the status recorded for that line.
       properties:
         id:
           type: integer
@@ -232,6 +269,10 @@ components:
 
     ProductVariationCreate:
       type: object
+      description: >-
+        Values for the new variation. Configure preOrder, releaseDate and
+        shippingDate on the parent product; these settings apply to all its
+        variations and are not separate variation request fields.
       required:
         - values
       properties:
@@ -278,6 +319,10 @@ components:
 
     ProductVariationUpdate:
       type: object
+      description: >-
+        Values to update on the variation. Configure preOrder, releaseDate and
+        shippingDate on the parent product; these settings apply to all its
+        variations and are not separate variation request fields.
       properties:
         price:
           type: number
